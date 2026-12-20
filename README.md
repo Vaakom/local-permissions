@@ -4,6 +4,12 @@
 
 Это исходники конкретной локальной интеграции, а не универсальный менеджер разрешений. Сам продукт и его установка не предоставляют согласия пользователя. Наличие GitHub-авторизации не предоставляет прав на локальные действия.
 
+## Статус проекта
+
+Проект переведён в режим архива. Инструкция и примеры сохранены здесь для существующих установок. Отдельный скилл агента больше не требуется.
+
+Используйте запускатель только по прямому запросу пользователя на применение `local-permissions`. Согласие на конкретное действие и разрешение среды проверяйте отдельно. Не передавайте секреты в заданиях и не расширяйте права при отказе. Для операций с почтой и встречами соблюдайте инструкции соответствующего инструмента.
+
 ## Последние изменения
 
 - [2026-11-11 — Add fixed diagnostic operations](https://github.com/Vaakom/local-permissions/commit/376e6d36a53eba0d956972fef478c907fc3f7634): добавлены ограниченные проверки GitHub, Dion, Syncthing, ссылок и фиксированные тестовые наборы.
@@ -35,7 +41,7 @@
    & 'C:\AI\Tools\.dion-secretary\venv\Scripts\python.exe' -X utf8 -B 'C:\AI\AI Native\products\local-permissions\submit.py'
    ```
 
-2. После `Ready` передайте одну строку UTF-8 JSON через stdin и перевод строки. Дождитесь `state=queued` и успешного выхода. Например:
+2. После `Ready` передайте одну строку UTF-8 JSON через stdin (в Codex через `write_stdin`) и перевод строки. Дождитесь `state=queued` и успешного выхода. Например:
 
    ```json
    {"operation":"dion","action":"status"}
@@ -112,6 +118,80 @@ python -X utf8 -B verify_rules.py
 
 Тестам нужен существующий runtime-каталог C:/AI/Tools/local-permissions. Используются синтетические данные: аудио, почта и браузер не запускаются. Проверка execpolicy сопоставляет команды и не исполняет проверяемые операции. Успешные тесты не подтверждают реальные аудиоустройства, качество распознавания, доступ к аккаунтам или срабатывание одобрений в интерфейсе.
 
-[Скилл агента](https://github.com/Vaakom/agent-skills/tree/main/local-permissions) описывает использование продукта. Установка только скилла не устанавливает этот код.
-
 Machine-local Dion settings: `%LOCALAPPDATA%/DionSecretary/config.json` and `%LOCALAPPDATA%/DionSpeakerHelper/config.json`. The helper runtime and new journals are under `%LOCALAPPDATA%/DionSpeakerHelper/runtime`. Legacy local config is a fallback only.
+
+
+## Как проверить результат
+
+- Для Dion проверьте отдельно рост аудиофайла и свежие события журнала нужной встречи. Если обработка остановилась на `awaiting_codex`, подготовьте протокол по инструкции Dion и выполните `finalize-minutes`.
+- Для почты проверьте полноту поиска, усечение текста и список экспортированных файлов. Доступ к ящику требует отдельного поручения.
+- После `open` проверьте, что открылась нужная страница. Успешная отправка запроса ОС этого не гарантирует.
+- В отчёте об аудите укажите режим и статус PASS, FAIL или UNAVAILABLE. Если проверка ввода отклонена, исправьте поля по схеме в `run.py`.
+
+## Примеры заданий
+
+Передавайте по одной строке JSON за запуск submit.py. SESSION и NOTE замените на имена существующих объектов. Для другой версии запускателя сверьте поля и допустимые пути с run.py.
+
+### Dion
+
+```jsonl
+{"operation":"dion","action":"status"}
+{"operation":"dion","action":"devices"}
+{"operation":"dion","action":"start","title":"Название встречи"}
+{"operation":"dion","action":"stop"}
+{"operation":"dion","action":"process","session":"C:/AI/Large files/Dion/SESSION"}
+{"operation":"dion","action":"summarize","transcript":"C:/AI/AI Native/meetings/Dion/NOTE.md"}
+{"operation":"dion","action":"finalize-minutes","handoff":"C:/AI/Large files/Dion/SESSION/minutes-handoff.json","draft":"C:/AI/Large files/Dion/SESSION/minutes-draft.md"}
+```
+
+У start необязательные `speaker` и `mic` — целочисленные индексы реальных устройств; `meeting_journal` — существующий каталог внутри `C:/AI/Tools/dion-speaker-helper/runtime/journals`. Несколько пересекающихся встреч требуют явного выбора. Process использует browser-имена и протокол с ассистентом; этот шлюз не переключает движок или режим диаризации. Handoff и Markdown-draft должны принадлежать одной сессии.
+
+### Почта
+
+```jsonl
+{"operation":"mail","action":"search","text":"тема поиска","all_folders":true,"limit":20}
+{"operation":"mail","action":"read","folder":"INBOX","uid":"123"}
+{"operation":"mail","action":"folders"}
+{"operation":"mail","action":"check"}
+{"operation":"mail","action":"export","sender":"sender@example.com","subjects":["Тема"],"destination":"C:/AI/AI Native/output/mail/selection"}
+```
+
+Search: необязательные `text`, `subject`, `sender`, `since`, `before`, `limit` (1–100), `folders` (массив идентификаторов) либо `all_folders` (boolean). Даты — YYYY-MM-DD, since включительно, before исключительно. Без выбора папок поиск идёт в INBOX. Для read используй идентификатор папки из folders и числовой UID строкой. Export: точный sender, от 1 до 30 строк subjects, destination — подпапка output вне private. Установка учётных данных и отправка писем не поддерживаются.
+
+### Открытие и аудит
+
+Отдельная команда для правил текущего пользователя:
+
+```jsonl
+{"operation":"rules","action":"open","name":"local"}
+{"operation":"rules","action":"open","name":"default"}
+```
+
+Открывает в Блокноте только `~/.codex/rules/local-operations.rules` или `default.rules`. Произвольные пути, изменение и публикация правил не поддерживаются; файл должен существовать без перенаправления ссылкой.
+
+```jsonl
+{"operation":"open","target":"C:/AI/AI Native/meetings/Dion/NOTE.md","anchor":"^t-00-00-12"}
+{"operation":"open","target":"https://example.com/"}
+{"operation":"audit","check":"skills-static"}
+```
+
+Open принимает существующие документы разрешённых расширений внутри хранилища или `C:/AI/Large files/documents`, либо HTTP(S) URL без встроенных учётных данных. `anchor` — только Obsidian block ID для Markdown-заметки в хранилище. Private, скрытые пути, UNC, ADS и исполняемые файлы отвергаются.
+
+Audit check: `vault`, `skills-static`, `skills-tests`, `skills-full`. Статический, выбранный и полный режимы проверяют разные вещи; читай README соответствующего аудитора перед выбором.
+
+### Тесты и диагностика
+
+```jsonl
+{"operation":"tests","suite":"permissions"}
+{"operation":"diagnostic","component":"dion"}
+{"operation":"diagnostic","component":"syncthing"}
+{"operation":"diagnostic","component":"archive"}
+{"operation":"github","action":"auth"}
+{"operation":"github","action":"refs","repo":"skills"}
+{"operation":"github","action":"ci","repo":"dion"}
+{"operation":"link","url":"https://github.com/Vaakom/local-permissions"}
+```
+
+Tests suite: permissions, dion-helper (только Python), archive, skill-health. Github repo: skills, dion, permissions — три известных репозитория; action только auth/refs/ci, без записи. Diagnostic: только локальные конфиги/метаданные Dion, GET status/ignores фиксированной папки Syncthing, status.json архиватора. Не выдавай совпадение конфигов за проверенный фактический ID Chrome, свежий файл за сохранённые имена, старый статус архиватора за живой процесс.
+
+Link проверяет публичный HTTP(S), включая каждый редирект; локальные IP, credentials в URL и нестандартные порты запрещены. Не передавай URL с секретами. Проверка не использует авторизацию браузера, поэтому при 403/антиботе попробуй другой разрешённый способ проверки страницы. Эти операции не ремонтируют конфигурацию, не запускают сервисы, не удаляют данные и не публикуют ничего.
